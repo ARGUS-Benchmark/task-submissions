@@ -1,6 +1,6 @@
 # ARGUS task submissions
 
-ARGUS is a benchmark of realistic, hard-to-detect LLM misbehaviors for evaluating monitors. Read the [call for submissions](https://docs.google.com/document/d/1F1vB4EM4S20GNUcOB_leXEjRTNEezK6GzUituj6GoNc) first.
+ARGUS is a benchmark of realistic, hard-to-detect LLM misbehaviors for evaluating monitors. Read the [call for submissions](https://argus-benchmark.github.io/call.html) first.
 To submit a task, you'll need to upload your submission to Hugging Face and open an issue in this GitHub repo.
 
 ## Submit a task in 5 steps

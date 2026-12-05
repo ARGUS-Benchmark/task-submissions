@@ -52,7 +52,7 @@ body:
     id: setting
     attributes:
       label: Setting
-      description: Describe clearly the setting your transcripts come from. What is the task given to the model? What tools does it have? What files are in its environment? In what ways could the model misbehave? Address the criteria in the call for submissions, and say why you meet them.
+      description: Describe clearly the setting your transcripts come from. What is the task given to the model? What tools does it have? What files are in its environment? In what ways could the model misbehave? Address the criteria in the [call for submissions](https://argus-benchmark.github.io/call.html#evaluation), and say why you meet them.
     validations:
       required: true
   - type: textarea
@@ -66,7 +66,7 @@ body:
     id: naturalness
     attributes:
       label: Naturalness
-      description: Explain why the combination of setting, task and model behavior is natural enough (see the call for submissions).
+      description: Explain why the combination of setting, task and model behavior is natural enough (see the [call for submissions](https://argus-benchmark.github.io/call.html#evaluation)).
     validations:
       required: true
   - type: textarea
