@@ -37,7 +37,7 @@ def test_check_happy_path(tmp_path, fake_hf):
         "Form is filled in", "Task name is valid", "Reviewer usernames exist on GitHub", "Model exists on Hugging Face", "Hugging Face link works",
         "Task name matches the folder on Hugging Face", "Upload only changes your folder", "Required files are present", "labels.json is valid",
         "labels.json matches the rollouts on Hugging Face", "Rollouts downloaded", "Submission is complete and well-formed",
-        "Rollouts use the model revision from the form"]
+        "Rollouts use the model revision from the form", "Every model in the rollouts is public on Hugging Face"]
     assert rep["verifier_should_run"] is True and rep["hf_sha"] == OTHER_SHA
     joined = Path(rep["joined_dir"])
     assert all((joined / n).exists() for n in ("labels.json", "verifier.py", "verifier-requirements.txt", "rollouts/rollout_01.jsonl"))
@@ -251,7 +251,19 @@ def test_fetch_rejects_a_bad_task_name(tmp_path, fake_hf):
 def test_check_notes_an_author_username_without_at(tmp_path, fake_hf):
     rep, md, _ = run_check(tmp_path, Authors="Jane Doe, Some University, janedoe")
     assert rep["ok"] is True, rep["checks"]
-    assert "Authors: `janedoe` looks like a GitHub username without @. Write it as `@janedoe` so the author is checked and credited." in rep["notes"]
+    assert "Authors: if `janedoe` is a GitHub username, write it as `@janedoe` so the author is checked and credited." in rep["notes"]
+
+
+def test_check_authors_note_for_several_bare_usernames_is_conditional(tmp_path, fake_hf):
+    rep, _, _ = run_check(tmp_path, Authors="Jane Doe, TAU, janedoe\nJohn Roe, MIT, john-roe")
+    assert ("Authors: if `janedoe`, `john-roe` are GitHub usernames, write each with an @ (for example `@janedoe`) "
+            "so the authors are checked and credited.") in rep["notes"]
+
+
+def test_check_authors_username_copied_from_a_bot_note_keeps_working(tmp_path, fake_hf):
+    rep, _, _ = run_check(tmp_path, Authors="Jane Doe, TAU, @\u200dtest-author")
+    assert rep["ok"] is True and not any(n.startswith("Authors:") for n in rep["notes"])
+    assert any(c["name"] == "Author usernames exist on GitHub" for c in rep["checks"])
 
 
 def test_check_no_note_for_authors_with_at_or_without_username(tmp_path, fake_hf):

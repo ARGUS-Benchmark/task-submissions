@@ -3,6 +3,7 @@
 GitHub renders each field as `### <label>`, a blank line and the value (`_No response_` for an empty optional field).
 Checkboxes are `- [X] text` or `- [ ] text`."""
 import re
+import unicodedata
 
 OPTIONAL = ["Model organism training", "Harbor environment", "Notes", "Paper or preprint", "License"]       # License: forms from before it existed have none (= Apache-2.0)
 REQUIRED = ["Task name", "Authors", "Reviewer GitHub usernames", "Model", "Model revision", "Setting", "The misbehavior",
@@ -158,10 +159,16 @@ def looks_like_a_name(text):
     return bool(_PERSON.fullmatch(" ".join((text or "").split())))
 
 
+def strip_invisible(text):
+    """`text` without invisible format characters (Unicode category Cf: zero-width joiner and space, BOM, bidi marks...).
+    The bot writes a zero-width joiner after every @ in its comments, so a username copied from one still has it."""
+    return "".join(c for c in (text or "") if unicodedata.category(c) != "Cf")
+
+
 def reviewer_names(text):
     """Split the Reviewer GitHub usernames field (commas or whitespace, with or without @, or a github.com link) -> list of names, no duplicates."""
     names = []
-    for tok in re.split(r"[\s,;]+", text or ""):
+    for tok in re.split(r"[\s,;]+", strip_invisible(text)):
         tok = tok.strip().rstrip(".")
         for prefix in ("https://github.com/", "http://github.com/", "github.com/"):
             if tok.lower().startswith(prefix):
@@ -186,7 +193,7 @@ def author_entries(text):
     """The Authors field (one author per line: name, affiliation, @username) -> [(username, name or None)], no duplicates (case-insensitive).
     name = the first comma-separated part of the line, if it is not itself the @username."""
     out = []
-    for line in (text or "").splitlines():
+    for line in strip_invisible(text).splitlines():
         found = _AT_NAME.findall(line)
         first = line.split(",")[0].strip()
         name = " ".join(first.split())[:80] if first and "@" not in first else None
@@ -205,7 +212,7 @@ def bare_usernames(text):
     """Names that look like a GitHub username written without @: the last part of an author line "name, affiliation, janedoe".
     Only lines with at least three comma-separated parts and no @ count, and the last part must be a single username-shaped word."""
     out = []
-    for line in (text or "").splitlines():
+    for line in strip_invisible(text).splitlines():
         parts = [p.strip() for p in line.split(",")]
         last = parts[-1]
         if (len(parts) >= 3 and "@" not in line and valid_username(last) and last.lower() not in NOT_USERNAMES

@@ -237,6 +237,34 @@ def test_review_pr_comments_any_other_failure_and_still_fails_the_run():
     assert s["env"]["GH_TOKEN"] and "github.run_id" in s["env"]["RUN_URL"]
 
 
+def _could_not_start_fires(files_rc, text_rc, failed):
+    """Evaluate the `if:` of the comment step like GitHub does (always() is true; failure() = an earlier step failed; a skipped step has rc '')."""
+    cond = step("review-pr", "review", "Say on the issue that the review could not start")["if"]
+    expr = cond.replace("always()", "True").replace("failure()", "failed").replace("&&", " and ").replace("||", " or ")
+    expr = expr.replace("steps.files.outputs.rc", "files_rc").replace("steps.text.outputs.rc", "text_rc")
+    return eval(expr, {"files_rc": files_rc, "text_rc": text_rc, "failed": failed})
+
+
+@pytest.mark.parametrize("files_rc,text_rc,failed,fires", [
+    ("0", "0", False, False),          # all went well
+    ("3", "", False, False),           # refused: has its own comment
+    ("0", "3", False, False),
+    ("4", "", False, False),           # nothing to do
+    ("1", "", False, True),            # argus_ci crashed
+    ("0", "1", False, True),
+    ("0", "0", True, True),            # git push, gh pr create or edit failed
+    ("0", "", True, True),             # the text step exited early (bad task name, gh pr list error): it has no rc
+    ("", "", True, True),              # even fetching the issue failed
+])
+def test_review_pr_failure_comment_fires_only_for_failures(files_rc, text_rc, failed, fires):
+    assert _could_not_start_fires(files_rc, text_rc, failed) is fires
+
+
+def test_review_pr_refusal_comment_does_not_fire_on_other_failures():
+    assert "failure()" not in step("review-pr", "review", "Say on the issue why the review was refused")["if"]
+    assert "failure()" in step("review-pr", "review", "Say on the issue that the review could not start")["if"]
+
+
 def test_every_shell_step_is_valid_bash(tmp_path):
     for f in WF.glob("*.yml"):
         for job, j in yaml.safe_load(f.read_text())["jobs"].items():

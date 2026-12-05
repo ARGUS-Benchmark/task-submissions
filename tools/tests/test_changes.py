@@ -285,12 +285,118 @@ def test_header_revision_per_model_in_models(tmp_path, fake_hf):
 
 
 def test_header_revision_of_another_model_is_not_the_forms_business(tmp_path, fake_hf):
+    fake_hf.models["other/judge"] = {"commits": {"d" * 40}, "gated": False}
     _edit_header(fake_hf, "rollout_01.jsonl", lambda h: h.update(models={"Qwen/Qwen3-1.7B": {"revision": MODEL_SHA, "dtype": "bfloat16", "quantization": "none", "chat_template": "default"},
                                                                   "other/judge": {"revision": "d" * 40, "dtype": "bfloat16", "quantization": "none", "chat_template": "default"}}))
     rep, _, _ = run_check(tmp_path)
     assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]       # the other model has its own revision
     rep, _, _ = run_check(tmp_path, Model_revision=MODEL_SHA.upper())                # and upper case in the form is the same commit
     assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]
+
+
+MODELS = "Every model in the rollouts is public on Hugging Face"
+RUN = {"dtype": "bfloat16", "quantization": "none", "chat_template": "default"}
+
+
+def _two_models(fake_hf, other="other/judge", rev="d" * 40):
+    """rollout_01 declares the form's model and `other` in `models`; rollout_02 stays single-model."""
+    fake_hf.models[other] = {"commits": {rev}, "gated": False}
+    _edit_header(fake_hf, "rollout_01.jsonl", lambda h: h.update(models={"Qwen/Qwen3-1.7B": {"revision": MODEL_SHA, **RUN}, other: {"revision": rev, **RUN}}))
+
+
+def test_two_public_models_pass_and_the_second_is_checked(tmp_path, fake_hf):
+    _two_models(fake_hf)
+    rep, _, _ = run_check(tmp_path)
+    assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]
+    c = [c for c in rep["checks"] if c["name"] == MODELS][0]
+    assert c["details"] == ["Also used: other/judge."]
+    assert ("model_info", "other/judge", "d" * 40) in fake_hf.calls
+    assert not any(x[:2] == ("model_info", "Qwen/Qwen3-1.7B") and x[2] != MODEL_SHA for x in fake_hf.calls)
+
+
+def test_single_model_rollouts_pass_with_nothing_extra(tmp_path, fake_hf):
+    rep, _, _ = run_check(tmp_path)
+    assert [c for c in rep["checks"] if c["name"] == MODELS] == [{"name": MODELS, "ok": True, "details": []}]
+    assert [c for c in fake_hf.calls if c[0] == "model_info"] == [("model_info", "Qwen/Qwen3-1.7B", MODEL_SHA)]
+
+
+def test_a_model_used_by_a_call_without_a_models_entry_is_checked_too(tmp_path, fake_hf):
+    p = hf_file(fake_hf, "rollouts/rollout_02.jsonl")
+    p.write_text(p.read_text().replace('"model": "Qwen/Qwen3-1.7B"', '"model": "Qwen/Nope"'))
+    rep, _, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and "`Qwen/Nope` was not found" in details(rep)
+
+
+def test_second_model_that_is_gated_fails_and_is_named(tmp_path, fake_hf):
+    _two_models(fake_hf)
+    fake_hf.models["other/judge"]["gated"] = "manual"
+    rep, _, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and "`other/judge` is gated" in details(rep)
+
+
+def test_second_model_that_is_missing_or_has_no_such_revision_fails(tmp_path, fake_hf):
+    _two_models(fake_hf)
+    del fake_hf.models["other/judge"]
+    rep, _, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and "`other/judge` was not found" in details(rep)
+    _two_models(fake_hf)
+    fake_hf.models["other/judge"]["commits"] = {"e" * 40}
+    rep, _, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and "no revision" in details(rep)
+
+
+def test_form_model_must_be_in_the_rollouts(tmp_path, fake_hf):
+    fake_hf.models["Qwen/Qwen3-8B"] = {"commits": {MODEL_SHA}, "gated": False}
+    rep, _, _ = run_check(tmp_path, Model="Qwen/Qwen3-8B")
+    assert names(rep) == [MODELS]
+    d = details(rep)
+    assert "`Qwen/Qwen3-8B`" in d and "`Qwen/Qwen3-1.7B`" in d and "main model" in d
+
+
+def test_form_model_matches_the_rollouts_case_insensitively(tmp_path, fake_hf):
+    fake_hf.models["qwen/qwen3-1.7b"] = fake_hf.models["Qwen/Qwen3-1.7B"]
+    rep, _, _ = run_check(tmp_path, Model="qwen/qwen3-1.7b")
+    assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]
+    assert [c for c in rep["checks"] if c["name"] == MODELS][0]["details"] == []
+
+
+def test_more_than_ten_models_fails_without_calling_hugging_face(tmp_path, fake_hf):
+    models = {"Qwen/Qwen3-1.7B": {"revision": MODEL_SHA, **RUN}, **{f"org/m{i}": {"revision": "d" * 40, **RUN} for i in range(10)}}
+    _edit_header(fake_hf, "rollout_01.jsonl", lambda h: h.update(models=models))
+    before = len([c for c in fake_hf.calls if c[0] == "model_info"])
+    rep, _, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and details(rep) == "The rollouts use 11 different models. A submission may use at most 10."
+    assert len([c for c in fake_hf.calls if c[0] == "model_info"]) == 1            # only the form's own model
+
+
+def test_exactly_ten_models_is_allowed(tmp_path, fake_hf):
+    models = {"Qwen/Qwen3-1.7B": {"revision": MODEL_SHA, **RUN}}
+    for i in range(9):
+        models[f"org/m{i}"] = {"revision": "d" * 40, **RUN}
+        fake_hf.models[f"org/m{i}"] = {"commits": {"d" * 40}, "gated": False}
+    _edit_header(fake_hf, "rollout_01.jsonl", lambda h: h.update(models=models))
+    rep, _, _ = run_check(tmp_path)
+    assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]
+
+
+def test_many_problems_are_listed_up_to_five(tmp_path, fake_hf):
+    models = {"Qwen/Qwen3-1.7B": {"revision": MODEL_SHA, **RUN}, **{f"org/m{i}": {"revision": "d" * 40, **RUN} for i in range(7)}}
+    _edit_header(fake_hf, "rollout_01.jsonl", lambda h: h.update(models=models))
+    rep, _, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and len([c for c in failed(rep)][0]["details"]) == 7 and "And 2 more" in details(rep)
+
+
+def test_models_check_hf_down_is_our_problem(tmp_path, fake_hf, monkeypatch):
+    _two_models(fake_hf)
+    real = hf.model_problem
+
+    def flaky(model, revision):
+        if model == "other/judge":
+            raise hf.HFUnavailable("Hugging Face did not answer")
+        return real(model, revision)
+    monkeypatch.setattr(hf, "model_problem", flaky)
+    rep, md, _ = run_check(tmp_path)
+    assert names(rep) == [MODELS] and "problem on our side" in md
 
 
 def test_header_without_a_revision_is_argus_utils_business(tmp_path, fake_hf):

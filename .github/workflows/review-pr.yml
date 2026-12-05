@@ -10,6 +10,7 @@ name: review-pr
 # It also refuses when the branch task/<name> has an open pull request for an older issue (first come, first served for a task name).
 # Exit codes of `argus_ci review-files` / `review-pr-text`: 0 ok, 3 refused (the reason is posted on the issue), 4 nothing to do,
 # anything else a failure (also posted on the issue, with the message when argus_ci wrote failure.md, and the run is marked as failed).
+# A step that fails by itself (fetching the issue, git push, gh pr create or edit...) also gets that comment, without a reason, and fails the run.
 #
 # Repository setting needed once: Settings > Actions > General > Workflow permissions >
 # "Allow GitHub Actions to create and approve pull requests" must be on, or `gh pr create` fails.
@@ -186,7 +187,8 @@ jobs:
           gh issue comment "$N" --repo "$REPO" --body-file "$RUNNER_TEMP/review/refusal.md"
 
       - name: Say on the issue that the review could not start
-        if: always() && ((steps.files.outputs.rc != '' && steps.files.outputs.rc != '0' && steps.files.outputs.rc != '3' && steps.files.outputs.rc != '4') || (steps.text.outputs.rc != '' && steps.text.outputs.rc != '0' && steps.text.outputs.rc != '3'))
+        # A refusal (rc 3) and a skip (rc 4) make no step fail, so failure() is only true for a real error in a step.
+        if: always() && (failure() || (steps.files.outputs.rc != '' && steps.files.outputs.rc != '0' && steps.files.outputs.rc != '3' && steps.files.outputs.rc != '4') || (steps.text.outputs.rc != '' && steps.text.outputs.rc != '0' && steps.text.outputs.rc != '3'))
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

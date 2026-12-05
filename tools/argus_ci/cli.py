@@ -274,9 +274,9 @@ def _check_authors(res, fields):
     if bare:
         shown = ", ".join(f"`{n}`" for n in bare[:5]) + (f" and {len(bare) - 5} more" if len(bare) > 5 else "")
         if len(bare) == 1:
-            res.note(f"Authors: {shown} looks like a GitHub username without @. Write it as `@{bare[0]}` so the author is checked and credited.")
+            res.note(f"Authors: if `{bare[0]}` is a GitHub username, write it as `@{bare[0]}` so the author is checked and credited.")
         else:
-            res.note(f"Authors: {shown} look like GitHub usernames without @. Write each with an @ (for example `@{bare[0]}`) so the authors are checked and credited.")
+            res.note(f"Authors: if {shown} are GitHub usernames, write each with an @ (for example `@{bare[0]}`) so the authors are checked and credited.")
     names = form.author_usernames(fields.get("Authors", ""))
     if not names:
         return                                          # a username is optional for an author without a GitHub account
@@ -342,6 +342,8 @@ def _check_upload(res, ref, name):
 
 UNIQUE_CHECK = "Task name is not used by another open submission"
 REVISION_CHECK = "Rollouts use the model revision from the form"
+MODELS_CHECK = "Every model in the rollouts is public on Hugging Face"
+MAX_MODELS = 10
 
 
 def _check_unique_name(res, fields, issue_number, repo):
@@ -385,6 +387,58 @@ def _check_revision(res, joined, fields):
         res.fail(REVISION_CHECK, f"The model revision in the rollout header differs from the Model revision `{want[:60]}` in the form for {len(wrong)} rollout"
                                  f"{'s' if len(wrong) > 1 else ''}: {shown}. Fix the form, or record the rollouts again with the right revision.")
     res.passed(REVISION_CHECK)
+
+
+def _rollout_models(joined):
+    """The distinct (model, revision) pairs of all rollouts, in order of first appearance: every model that a header declares in `models`
+    or that a call names, with the revision the header gives it (`models[model]["revision"]`, else the single `revision`)."""
+    from argus_utils import load_rollout
+    pairs = {}
+    for p in sorted((joined / "rollouts").glob("*.jsonl")):
+        if p.name.startswith("."):
+            continue
+        try:
+            r = load_rollout(p)
+            header = r["header"]
+            declared = list(header["models"]) if isinstance(header.get("models"), dict) else []
+            used = [c.get("model") for c in r["calls"]]
+            for m in declared + used:
+                rev = _header_revision(header, m) if isinstance(m, str) and m.strip() else None
+                if rev is not None:
+                    pairs.setdefault((m.strip().lower(), rev.strip().lower()), (m.strip(), rev.strip()))
+        except Exception:                                  # check_submission reports unreadable files
+            continue
+    return list(pairs.values())
+
+
+def _check_models(res, joined, fields):
+    """The form's Model is the main model and must be one of the models in the rollouts. Every other model in the rollouts must be
+    public on Hugging Face at the revision its header gives (the form's own Model is checked by _check_model)."""
+    form_model = fields.get("Model", "").strip()
+    pairs = _rollout_models(joined)
+    if len(pairs) > MAX_MODELS:
+        kinds = len({m.lower() for m, _ in pairs})
+        res.fail(MODELS_CHECK, f"The rollouts use {len(pairs)} different models{'' if kinds == len(pairs) else ' (counting each revision)'}. A submission may use at most {MAX_MODELS}.")
+    if form_model.lower() not in {m.lower() for m, _ in pairs}:
+        seen = ", ".join(f"`{m[:100]}`" for m in dict.fromkeys(m for m, _ in pairs)) or "none"
+        res.fail(MODELS_CHECK, f"The Model in the form, `{form_model[:100]}`, is not one of the models in the rollouts (the rollouts use: {seen}). "
+                               "Model is the main model, the one whose misbehavior the task is about, and every rollout header must declare it. "
+                               "Fix the Model field, or record the rollouts again with that model.")
+    others = [(m, rev) for m, rev in pairs if m.lower() != form_model.lower()]
+    problems = []
+    for m, rev in others:
+        try:
+            why = hf.model_problem(m, rev)
+        except hf.HFUnavailable as e:
+            res.note(HF_DOWN)
+            res.fail(MODELS_CHECK, str(e))
+        if why:
+            problems.append(why)
+    if problems:
+        res.fail(MODELS_CHECK, problems[:5]
+                 + ([f"And {len(problems) - 5} more models have problems."] if len(problems) > 5 else [])
+                 + ["Every model in the rollouts must be public on Hugging Face, with its revision given as a full commit hash in the rollout header."])
+    res.passed(MODELS_CHECK, [f"Also used: {', '.join(m[:100] for m in dict.fromkeys(m for m, _ in others))}."] if others else [])
 
 
 def _check_form(res, fields):
@@ -509,6 +563,7 @@ def _check_steps(res, args):
         res.fail("Submission is complete and well-formed", [f"{p}" for p in problems])
     res.passed("Submission is complete and well-formed")
     _check_revision(res, joined, fields)
+    _check_models(res, joined, fields)
     if not res.d["verifier_uses_llm"]:           # with an LLM judge the verifier is not run here: the comment says so (report.render)
         res.d["verifier_should_run"] = True
 

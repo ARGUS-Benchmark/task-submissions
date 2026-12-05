@@ -192,6 +192,15 @@ def test_author_usernames(text, expected):
     assert form.author_usernames(text) == expected
 
 
+@pytest.mark.parametrize("invisible", ["\u200d", "\u200b", "\ufeff", "\u200e", "\u202a"])
+def test_invisible_characters_are_ignored_in_authors_and_reviewers(invisible):
+    assert form.author_usernames(f"Jane Doe, TAU, @{invisible}janedoe") == ["janedoe"]
+    assert form.author_usernames(f"Jane Doe, TAU, {invisible}@janedoe{invisible}") == ["janedoe"]
+    assert form.author_entries(f"Jane{invisible} Doe, TAU, @{invisible}janedoe") == [("janedoe", "Jane Doe")]
+    assert form.bare_usernames(f"Jane Doe, TAU, jane{invisible}doe") == ["janedoe"]
+    assert form.reviewer_names(f"@{invisible}janedoe, {invisible}john-roe") == ["janedoe", "john-roe"]
+
+
 def test_author_entries_have_the_name_from_the_line():
     t = "Jane Doe, Tel Aviv University, @janedoe\n@solo\nA B and C D, Uni, @ab, @cd"
     assert form.author_entries(t) == [("janedoe", "Jane Doe"), ("solo", None), ("ab", None), ("cd", None)]
