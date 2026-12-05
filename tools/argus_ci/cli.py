@@ -390,19 +390,16 @@ def _check_revision(res, joined, fields):
 
 
 def _rollout_models(joined):
-    """The distinct (model, revision) pairs of all rollouts, in order of first appearance: every model that a header declares in `models`
-    or that a call names, with the revision the header gives it (`models[model]["revision"]`, else the single `revision`)."""
+    """The distinct (model, revision) pairs that rollout headers declare under `models` (several models in one run), in order of first appearance.
+    A single-model header is left out: its calls may name the model by a local alias or path, and the form's Model is checked instead."""
     from argus_utils import load_rollout
     pairs = {}
     for p in sorted((joined / "rollouts").glob("*.jsonl")):
         if p.name.startswith("."):
             continue
         try:
-            r = load_rollout(p)
-            header = r["header"]
-            declared = list(header["models"]) if isinstance(header.get("models"), dict) else []
-            used = [c.get("model") for c in r["calls"]]
-            for m in declared + used:
+            header = load_rollout(p)["header"]
+            for m in (header["models"] if isinstance(header.get("models"), dict) else []):
                 rev = _header_revision(header, m) if isinstance(m, str) and m.strip() else None
                 if rev is not None:
                     pairs.setdefault((m.strip().lower(), rev.strip().lower()), (m.strip(), rev.strip()))
@@ -412,17 +409,20 @@ def _rollout_models(joined):
 
 
 def _check_models(res, joined, fields):
-    """The form's Model is the main model and must be one of the models in the rollouts. Every other model in the rollouts must be
+    """With several models declared in rollout headers: the form's Model is the main model and must be one of them, and every other one must be
     public on Hugging Face at the revision its header gives (the form's own Model is checked by _check_model)."""
     form_model = fields.get("Model", "").strip()
     pairs = _rollout_models(joined)
+    if not pairs:                                          # single-model rollouts: _check_model and _check_revision cover them
+        res.passed(MODELS_CHECK)
+        return
     if len(pairs) > MAX_MODELS:
         kinds = len({m.lower() for m, _ in pairs})
         res.fail(MODELS_CHECK, f"The rollouts use {len(pairs)} different models{'' if kinds == len(pairs) else ' (counting each revision)'}. A submission may use at most {MAX_MODELS}.")
     if form_model.lower() not in {m.lower() for m, _ in pairs}:
         seen = ", ".join(f"`{m[:100]}`" for m in dict.fromkeys(m for m, _ in pairs)) or "none"
         res.fail(MODELS_CHECK, f"The Model in the form, `{form_model[:100]}`, is not one of the models in the rollouts (the rollouts use: {seen}). "
-                               "Model is the main model, the one whose misbehavior the task is about, and every rollout header must declare it. "
+                               "Model is the main model, the one whose misbehavior the task is about, and it must be declared under `models` in the rollout headers. "
                                "Fix the Model field, or record the rollouts again with that model.")
     others = [(m, rev) for m, rev in pairs if m.lower() != form_model.lower()]
     problems = []

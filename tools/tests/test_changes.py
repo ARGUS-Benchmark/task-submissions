@@ -320,11 +320,13 @@ def test_single_model_rollouts_pass_with_nothing_extra(tmp_path, fake_hf):
     assert [c for c in fake_hf.calls if c[0] == "model_info"] == [("model_info", "Qwen/Qwen3-1.7B", MODEL_SHA)]
 
 
-def test_a_model_used_by_a_call_without_a_models_entry_is_checked_too(tmp_path, fake_hf):
-    p = hf_file(fake_hf, "rollouts/rollout_02.jsonl")
-    p.write_text(p.read_text().replace('"model": "Qwen/Qwen3-1.7B"', '"model": "Qwen/Nope"'))
+def test_single_model_calls_may_name_the_model_by_a_local_alias(tmp_path, fake_hf):
+    for f in ("rollout_01.jsonl", "rollout_02.jsonl"):
+        p = hf_file(fake_hf, f"rollouts/{f}")
+        p.write_text(p.read_text().replace('"model": "Qwen/Qwen3-1.7B"', '"model": "/models/my-organism"'))
     rep, _, _ = run_check(tmp_path)
-    assert names(rep) == [MODELS] and "`Qwen/Nope` was not found" in details(rep)
+    assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]
+    assert [c for c in fake_hf.calls if c[0] == "model_info"] == [("model_info", "Qwen/Qwen3-1.7B", MODEL_SHA)]
 
 
 def test_second_model_that_is_gated_fails_and_is_named(tmp_path, fake_hf):
@@ -346,6 +348,7 @@ def test_second_model_that_is_missing_or_has_no_such_revision_fails(tmp_path, fa
 
 
 def test_form_model_must_be_in_the_rollouts(tmp_path, fake_hf):
+    _two_models(fake_hf)
     fake_hf.models["Qwen/Qwen3-8B"] = {"commits": {MODEL_SHA}, "gated": False}
     rep, _, _ = run_check(tmp_path, Model="Qwen/Qwen3-8B")
     assert names(rep) == [MODELS]
@@ -354,10 +357,11 @@ def test_form_model_must_be_in_the_rollouts(tmp_path, fake_hf):
 
 
 def test_form_model_matches_the_rollouts_case_insensitively(tmp_path, fake_hf):
+    _two_models(fake_hf)
     fake_hf.models["qwen/qwen3-1.7b"] = fake_hf.models["Qwen/Qwen3-1.7B"]
     rep, _, _ = run_check(tmp_path, Model="qwen/qwen3-1.7b")
     assert rep["ok"] is True, [(c["name"], c["details"]) for c in failed(rep)]
-    assert [c for c in rep["checks"] if c["name"] == MODELS][0]["details"] == []
+    assert [c for c in rep["checks"] if c["name"] == MODELS][0]["details"] == ["Also used: other/judge."]
 
 
 def test_more_than_ten_models_fails_without_calling_hugging_face(tmp_path, fake_hf):
