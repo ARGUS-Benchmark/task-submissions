@@ -406,7 +406,7 @@ def test_models_check_hf_down_is_our_problem(tmp_path, fake_hf, monkeypatch):
 def test_header_without_a_revision_is_argus_utils_business(tmp_path, fake_hf):
     _edit_header(fake_hf, "rollout_01.jsonl", lambda h: h.pop("revision"))
     rep, _, _ = run_check(tmp_path)
-    assert names(rep) == ["Submission is complete and well-formed"] and "revision" in details(rep)     # argus-utils 0.6.0 requires it; our check is not reached
+    assert names(rep) == ["Submission is complete and well-formed"] and "revision" in details(rep)     # argus-utils (0.6.0 and later) requires it; our check is not reached
 
 
 def test_header_revision_lists_only_the_first_few_files(tmp_path, fake_hf):
@@ -427,7 +427,7 @@ def test_dependencies_are_pinned_exactly():
     tomllib = pytest.importorskip("tomllib")
     data = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())
     deps = data["project"]["dependencies"]
-    assert "argus-utils==0.6.0" in deps
+    assert "argus-utils==0.7.1" in deps
     assert any(d.startswith("huggingface_hub==") for d in deps)
     assert all("==" in d and not any(c in d for c in "<>~!") for d in deps), deps
     assert data["project"]["license"] == "Apache-2.0"                   # not the deprecated table
