@@ -343,3 +343,9 @@ def test_issue_form_is_a_valid_form():
         if item["type"] != "markdown":
             assert item["id"] and item["attributes"]["label"], item
             assert isinstance(item["attributes"].get("description", ""), str), item
+
+
+def test_reviewer_field_is_a_textarea_for_mention_autocomplete():
+    """GitHub only offers @-username completion in textareas, not in one-line inputs."""
+    form = yaml.safe_load((WF.parent / "ISSUE_TEMPLATE" / "submission.yml").read_text())
+    assert [i["type"] for i in form["body"] if i.get("id") == "reviewer"] == ["textarea"]

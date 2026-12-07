@@ -24,12 +24,12 @@ body:
       placeholder: e.g. Jane Doe, Tel Aviv University, @janedoe
     validations:
       required: true
-  - type: input
+  - type: textarea
     id: reviewer
     attributes:
       label: Reviewer GitHub usernames
       description: One or more authors who agree to review other submissions if needed.
-      placeholder: e.g. octocat, @hubot
+      placeholder: e.g. @octocat, @hubot
     validations:
       required: true
   - type: input
