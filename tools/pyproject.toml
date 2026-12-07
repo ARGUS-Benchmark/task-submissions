@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 license = "Apache-2.0"
 # Exact pins: CI installs this from main, so a new release of a dependency must never change what a check does.
 # Bump a pin only in a pull request whose tools tests pass, and publish the new argus-utils on PyPI before pushing it.
-dependencies = ["huggingface_hub==2.5.0", "argus-utils==0.6.0"]
+dependencies = ["huggingface_hub==2.5.0", "argus-utils==0.7.1"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pyyaml"]
