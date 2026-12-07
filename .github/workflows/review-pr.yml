@@ -144,8 +144,15 @@ jobs:
             exit 0
           fi
           git commit -q -F "$out/commit_message.txt"
-          git push --force origin "task/$name"
-          head=$(git rev-parse HEAD)
+          # Push only when the files differ from the branch on GitHub: an edit that changes nothing in tasks/<name> (and so in the
+          # README with the form) leaves the pull request's commits alone, with no "force-pushed" line in its timeline.
+          if git fetch -q --depth=1 origin "refs/heads/task/$name" 2>/dev/null && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "task/$name already has these files. Not pushing."
+            head=$(git rev-parse FETCH_HEAD)
+          else
+            git push --force origin "task/$name"
+            head=$(git rev-parse HEAD)
+          fi
           open=$(tr -d '[:space:]' < "$out/open.txt")
           if [ -n "$open" ] && ! [[ "$open" =~ ^[0-9]+$ ]]; then
             echo "Unexpected pull request number" >&2

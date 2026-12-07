@@ -349,3 +349,52 @@ def test_reviewer_field_is_a_textarea_for_mention_autocomplete():
     """GitHub only offers @-username completion in textareas, not in one-line inputs."""
     form = yaml.safe_load((WF.parent / "ISSUE_TEMPLATE" / "submission.yml").read_text())
     assert [i["type"] for i in form["body"] if i.get("id") == "reviewer"] == ["textarea"]
+
+
+_GITENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, env={**os.environ, **_GITENV}).stdout.strip()
+
+
+@needs_jq
+def test_review_update_pushes_only_when_the_files_change(tmp_path):
+    """The update step force-pushes task/<name> only when tasks/<name> differs from the branch on GitHub; the description is updated every time."""
+    script = step("review-pr", "review", "Update the branch and the pull request")["run"]
+    origin, work, out = tmp_path / "origin.git", tmp_path / "work", tmp_path / "rt" / "review"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(work))
+    (work / "README.md").write_text("repo\n")
+    _git(work, "add", "README.md")
+    _git(work, "commit", "-q", "-m", "init")
+    _git(work, "push", "-q", "origin", "main")
+    (out / "tasks" / "t1").mkdir(parents=True)
+    for n, c in {"name.txt": "t1", "sha.txt": "a" * 40, "commit_message.txt": "Task t1", "pr_body.md": "body", "open.txt": ""}.items():
+        (out / n).write_text(c)
+    (out / "tasks" / "t1" / "README.md").write_text("form v1\n")
+
+    def run():
+        bin_ = tmp_path / "bin"
+        bin_.mkdir(exist_ok=True)
+        (bin_ / "gh").write_text(STUB)
+        (bin_ / "gh").chmod(0o755)
+        log = tmp_path / "gh.log"
+        log.write_text("")
+        (tmp_path / "script.sh").write_text(script)
+        e = {**os.environ, **_GITENV, "PATH": f"{bin_}:{os.environ['PATH']}", "GH_LOG": str(log), "REPO": "o/r", "N": "1", "RUNNER_TEMP": str(tmp_path / "rt")}
+        r = subprocess.run(["bash", "-e", str(tmp_path / "script.sh")], cwd=work, env=e, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout, log.read_text().splitlines()
+
+    out_, calls = run()                                         # first run: the branch is new
+    first = _git(origin, "rev-parse", "task/t1")
+    assert any(c.startswith("pr create") for c in calls) and any(first in c for c in calls if c.startswith("api"))
+    (out / "open.txt").write_text("5")
+    out_, calls = run()                                         # same files: no push, the description and status still updated
+    assert "Not pushing" in out_ and _git(origin, "rev-parse", "task/t1") == first
+    assert any(c.startswith("pr edit 5") for c in calls) and any(first in c for c in calls if c.startswith("api"))
+    (out / "tasks" / "t1" / "README.md").write_text("form v2\n")
+    out_, calls = run()                                         # changed files: pushed
+    second = _git(origin, "rev-parse", "task/t1")
+    assert "Not pushing" not in out_ and second != first and any(second in c for c in calls if c.startswith("api"))
