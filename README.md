@@ -36,7 +36,7 @@ When the check passes, an organizer will start the review, creating a pull reque
 ## License
 
 Each task has its own license, Apache-2.0 by default. In the form you choose the license of your submission (form text, code, rollouts, artifacts).
-Permissive licenses are preferred: Apache-2.0, MIT, CC-BY-4.0 and CC0-1.0. Other licenses are accepted too, and are flagged for the organizers.
+Permissive licenses are preferred: Apache-2.0, MIT, CC-BY-4.0 and CC0-1.0. Other licenses will be evaluated on a case-by-case basis.
 An accepted task's license is in its `tasks/<name>/README.md`.
 
 The rest of this repository (code and docs) is Apache-2.0 (see `LICENSE`).
