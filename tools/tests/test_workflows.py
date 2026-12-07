@@ -391,7 +391,7 @@ def test_review_update_pushes_only_when_the_files_change(tmp_path):
     first = _git(origin, "rev-parse", "task/t1")
     assert any(c.startswith("pr create") for c in calls) and any(first in c for c in calls if c.startswith("api"))
     out_, calls = run()                                         # same files but no open pull request (say it was merged and reverted): pushed again
-    assert "Not pushing" not in out_ and _git(origin, "rev-parse", "task/t1") != first and any(c.startswith("pr create") for c in calls)
+    assert "Not pushing" not in out_ and any(c.startswith("pr create") for c in calls)     # (the commit may be identical if made in the same second)
     first = _git(origin, "rev-parse", "task/t1")
     (out / "open.txt").write_text("5")
     out_, calls = run()                                         # same files: no push, the description and status still updated
