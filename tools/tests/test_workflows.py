@@ -324,3 +324,22 @@ def test_license_label_step_ignores_a_bad_issue_number(tmp_path):
 def test_the_license_label_does_not_change_the_three_result_labels(tmp_path):
     script = step("submission", "report", "Post the comment, set the label and the status")["run"]
     assert "non-permissive" not in script
+
+
+def test_every_github_yaml_file_parses():
+    """A plain YAML value with ': ' in it breaks the whole file, and GitHub then silently shows a blank issue instead of the form."""
+    root = WF.parent
+    files = sorted(root.rglob("*.yml")) + sorted(root.rglob("*.yaml"))
+    assert any(f.name == "submission.yml" and f.parent.name == "ISSUE_TEMPLATE" for f in files)
+    for f in files:
+        assert isinstance(yaml.safe_load(f.read_text()), dict), f
+
+
+def test_issue_form_is_a_valid_form():
+    form = yaml.safe_load((WF.parent / "ISSUE_TEMPLATE" / "submission.yml").read_text())
+    assert form["name"] and form["description"] and isinstance(form["body"], list)
+    for item in form["body"]:
+        assert item["type"] in {"markdown", "input", "textarea", "dropdown", "checkboxes"}, item
+        if item["type"] != "markdown":
+            assert item["id"] and item["attributes"]["label"], item
+            assert isinstance(item["attributes"].get("description", ""), str), item

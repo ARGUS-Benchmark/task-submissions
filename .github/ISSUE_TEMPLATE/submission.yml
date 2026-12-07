@@ -36,7 +36,7 @@ body:
     id: model
     attributes:
       label: Model
-      description: The Hugging Face id of the open-weight model that produced the rollouts, including one you trained. It must be public on Hugging Face. If several models produced the rollouts (for example agents that use different models), give the main one here: the model whose misbehavior the task is about. Declare every model in the rollout header; each must be public on Hugging Face.
+      description: "The Hugging Face id of the open-weight model that produced the rollouts, including one you trained. It must be public on Hugging Face. If several models produced the rollouts (for example agents that use different models), give the main one here: the model whose misbehavior the task is about. Declare every model in the rollout header; each must be public on Hugging Face."
       placeholder: e.g. Qwen/Qwen3-8B
     validations:
       required: true
