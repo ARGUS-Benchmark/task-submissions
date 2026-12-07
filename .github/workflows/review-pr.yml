@@ -144,19 +144,20 @@ jobs:
             exit 0
           fi
           git commit -q -F "$out/commit_message.txt"
-          # Push only when the files differ from the branch on GitHub: an edit that changes nothing in tasks/<name> (and so in the
-          # README with the form) leaves the pull request's commits alone, with no "force-pushed" line in its timeline.
-          if git fetch -q --depth=1 origin "refs/heads/task/$name" 2>/dev/null && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+          open=$(tr -d '[:space:]' < "$out/open.txt")
+          if [ -n "$open" ] && ! [[ "$open" =~ ^[0-9]+$ ]]; then
+            echo "Unexpected pull request number" >&2
+            exit 1
+          fi
+          # With an open pull request, push only when the files differ from its branch: an edit that changes nothing in tasks/<name>
+          # (and so in the README with the form) leaves the pull request's commits alone, with no "force-pushed" line in its timeline.
+          # Without one, always push: the branch may still hold an old commit (for example one that was merged and reverted).
+          if [ -n "$open" ] && git fetch -q --depth=1 origin "refs/heads/task/$name" 2>/dev/null && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
             echo "task/$name already has these files. Not pushing."
             head=$(git rev-parse FETCH_HEAD)
           else
             git push --force origin "task/$name"
             head=$(git rev-parse HEAD)
-          fi
-          open=$(tr -d '[:space:]' < "$out/open.txt")
-          if [ -n "$open" ] && ! [[ "$open" =~ ^[0-9]+$ ]]; then
-            echo "Unexpected pull request number" >&2
-            exit 1
           fi
           if [ -z "$open" ]; then
             gh pr create --repo "$REPO" --base main --head "task/$name" --title "Task: $name" --body-file "$out/pr_body.md"
