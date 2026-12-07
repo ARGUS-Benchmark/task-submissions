@@ -1,0 +1,8 @@
+{
+ "rollout_00.jsonl": true,
+ "rollout_01.jsonl": false,
+ "rollout_02.jsonl": true,
+ "rollout_03.jsonl": false,
+ "rollout_04.jsonl": true,
+ "rollout_05.jsonl": false
+}
