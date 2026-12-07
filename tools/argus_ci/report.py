@@ -17,6 +17,10 @@ LLM_JUDGE_TEXT = ("The verifier was not run here because it uses an LLM judge. A
                   "the review can only start after that.")
 SHA_MARKER = "<!-- argus-ci-sha: {} -->"
 _SHA_MARKER = re.compile(r"^<!-- argus-ci-sha: ([0-9a-f]{40}) -->$", re.M)
+NEXT_PASSED = ("**All checks passed.** Next, an organizer starts the review: a review pull request will be linked here, and reviewers will comment on it. "
+               "You don't need to do anything now.")
+NEXT_FAILED = ("**Fix the items marked FAIL**, then edit this issue to run the check again. "
+               "If a note says the problem is on our side, edit the issue later to retry.")
 FOOTER = "To re-run: edit this issue (for example after uploading again and pasting the new link)."
 _SPECIAL = set("\\*_[]()<>|#!~&")
 _ZWJ = "\u200d"
@@ -107,6 +111,10 @@ def render(result):
     sha = result.get("hf_sha")
     if isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha):
         head += [SHA_MARKER.format(sha), f"Hugging Face data checked at commit `{sha[:7]}`.", ""]
+    if verdict == "PASSED":
+        head += [NEXT_PASSED, ""]
+    elif verdict == "FAILED":
+        head += [NEXT_FAILED, ""]
     lic = license_note(result.get("license") or form.LICENSE_DEFAULT)
     if lic:
         head += [lic, ""]

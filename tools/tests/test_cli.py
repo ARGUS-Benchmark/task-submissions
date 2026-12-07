@@ -51,6 +51,7 @@ def test_check_happy_path(tmp_path, fake_hf):
     vi = out / "verify-input"                       # what the verify job gets: no labels, anywhere
     assert (vi / "verifier.py").exists() and (vi / "rollouts" / "rollout_01.jsonl").exists() and not (vi / "labels.json").exists()
     assert md.startswith(MARKER) and "PASSED" in md and report.FOOTER in md
+    assert report.NEXT_PASSED in md and report.NEXT_FAILED not in md
     assert (out / "rollouts.csv").read_text().count("\n") == 3
 
 

@@ -84,3 +84,13 @@ def test_title_without_task_name():
     r["task"] = "?"
     r["ok"] = False
     assert "## ARGUS submission check - FAILED" in report.render(r)
+
+
+def test_report_says_what_happens_next():
+    passed = report.render(_result())
+    assert report.NEXT_PASSED in passed and report.NEXT_FAILED not in passed
+    assert passed.index(report.NEXT_PASSED) < passed.index("- **PASS**")          # near the top, before the list of checks
+    failed = report.render(_result(ok=False, checks=[{"name": "Form", "ok": False, "details": []}]))
+    assert report.NEXT_FAILED in failed and report.NEXT_PASSED not in failed
+    judge = report.render(_result(verifier_uses_llm=True))
+    assert report.NEXT_PASSED not in judge and report.NEXT_FAILED not in judge and report.LLM_JUDGE_TEXT in judge
