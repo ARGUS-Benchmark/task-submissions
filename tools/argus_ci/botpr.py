@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import HF_REPO, decide, form, github, review
+from . import HF_REPO, decide, form, github, hf, review
 
 MAX_BODY_BYTES = 60_000
 _AUTHORS_PREFIX = "Authors: "
@@ -47,6 +47,9 @@ def clean_name(name, username):
 
 def pr_description(name, number, sha, readme, line):
     parts = [f"Task `{name}`, submitted in #{number}. Data: https://huggingface.co/datasets/{HF_REPO}/tree/{sha}/{name}"]
+    viewer = hf.viewer_browse_url(sha, name)
+    if viewer:
+        parts.append(f"Browse the rollouts in the viewer: {viewer}")
     if line:
         parts.append(line)
     parts.append(f"Reviewers: comment here, or on the lines of the files in this pull request. The submitter updates it by editing issue #{number} "

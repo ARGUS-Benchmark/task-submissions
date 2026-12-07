@@ -27,7 +27,8 @@ def test_two_authors_description_and_commit(tmp_path, fake_hf):
     pr = (out / "pr_body.md").read_text()
     lines = pr.splitlines()
     assert lines[0] == f"Task `fixture_task`, submitted in #7. Data: https://huggingface.co/datasets/argus-benchmark/submissions/tree/{OTHER_SHA}/fixture_task"
-    assert lines[2] == "Authors: @test-author @other-reviewer (submitted by @submitter)"
+    assert lines[2] == f"Browse the rollouts in the viewer: https://argus-benchmark.github.io/task-submissions/viewer/?hf={OTHER_SHA}/fixture_task"
+    assert lines[4] == "Authors: @test-author @other-reviewer (submitted by @submitter)"
     assert "editing issue #7" in pr and "\n---\n" in pr and "## Setting\n\nA shell agent is asked to fix a bug.\n" in pr
     assert pr.endswith("\n\nCloses #7\n") and "Submitted in issue #7" not in pr
     assert (out / "commit_message.txt").read_text() == (
