@@ -237,6 +237,86 @@ def test_review_pr_comments_any_other_failure_and_still_fails_the_run():
     assert s["env"]["GH_TOKEN"] and "github.run_id" in s["env"]["RUN_URL"]
 
 
+# ---- which issues are checked ----
+
+def _submission_if(job):
+    return load("submission")["jobs"][job]["if"]
+
+
+def _is_checked(event_name="issues", state="open", labels=(), body=""):
+    """Evaluate the `if:` of the reset job like GitHub does: contains(list, x) is membership, contains(string, x) a case-insensitive substring, a null body matches nothing."""
+    def contains(hay, needle):
+        if hay is None:
+            return False
+        if isinstance(hay, list):
+            return needle in hay
+        return needle.lower() in hay.lower()
+    expr = _submission_if("reset")
+    expr = expr.replace("github.event_name", "event_name").replace("github.event.issue.state", "state")
+    expr = expr.replace("github.event.issue.labels.*.name", "labels").replace("github.event.issue.body", "body")
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    return eval(expr, {"contains": contains, "event_name": event_name, "state": state, "labels": list(labels), "body": body})
+
+
+FORM_BODY = "### Task name\n\nfoo\n\n### Rollouts on Hugging Face\n\nhttps://huggingface.co/datasets/o/r"
+
+
+def test_reset_and_check_have_the_same_condition():
+    assert _submission_if("reset") == _submission_if("check")
+
+
+@pytest.mark.parametrize("kw,runs", [
+    (dict(labels=["submission"]), True),                                    # made with the form
+    (dict(labels=["submission"], body=None), True),                         # the label alone is enough
+    (dict(body=FORM_BODY), True),                                           # gh issue create, no label
+    (dict(body=FORM_BODY.lower()), True),                                   # contains() ignores case
+    (dict(body="### Task name\n\nfoo"), False),                            # one heading only
+    (dict(body="### Rollouts on Hugging Face\n\nx"), False),
+    (dict(body="How do I submit a task?"), False),                          # a question
+    (dict(labels=["question"], body="How do I submit a task?"), False),
+    (dict(body=None), False),                                               # null body
+    (dict(state="closed", labels=["submission"], body=FORM_BODY), False),
+    (dict(state="closed", body=FORM_BODY), False),
+    (dict(event_name="workflow_dispatch", state=None, body=None), True),    # by hand: no issue in the event
+])
+def test_which_issues_are_checked(kw, runs):
+    assert _is_checked(**kw) is runs
+
+
+def test_the_headings_are_the_form_field_labels():
+    """The form writes each field as `### <label>`: renaming one of these fields would silently stop the heading match."""
+    form = yaml.safe_load((WF.parent / "ISSUE_TEMPLATE" / "submission.yml").read_text())
+    labels = [f["attributes"]["label"] for f in form["body"] if f.get("type") != "markdown"]
+    for heading in re.findall(r"'### ([^']+)'", _submission_if("reset")):
+        assert heading in labels
+    assert len(re.findall(r"'### ([^']+)'", _submission_if("reset"))) == 2
+
+
+def test_no_labeled_trigger_in_the_submission_workflow():
+    wf = load("submission")
+    assert (wf.get("on") or wf[True])["issues"]["types"] == ["opened", "edited", "reopened"]
+
+
+MARK = "Mark the issue as a submission"
+
+
+def test_mark_step_is_in_reset_after_the_labels_are_removed():
+    assert MARK not in [s.get("name") for s in steps("submission", "check")]
+    names = [s.get("name") for s in steps("submission", "reset")]
+    assert names.index(MARK) > names.index("Remove the labels of the previous check")
+    s = step("submission", "reset", MARK)
+    assert "if" not in s and s["env"]["N"] == "${{ github.event.issue.number || inputs.issue }}" and "set -euo pipefail" in s["run"]
+    assert load("submission")["jobs"]["reset"]["permissions"] == {"issues": "write"}
+
+
+@needs_jq
+def test_mark_step_adds_the_submission_label_and_rejects_a_bad_number(tmp_path):
+    script = step("submission", "reset", MARK)["run"]
+    rc, calls, _ = run_step(tmp_path, script, {"N": "12"})
+    assert rc == 0 and calls == ["issue edit 12 --repo o/r --add-label submission"]
+    assert run_step(tmp_path, script, {"N": "12; rm -rf /"})[0] == 1
+
+
 def _could_not_start_fires(files_rc, text_rc, failed):
     """Evaluate the `if:` of the comment step like GitHub does (always() is true; failure() = an earlier step failed; a skipped step has rc '')."""
     cond = step("review-pr", "review", "Say on the issue that the review could not start")["if"]

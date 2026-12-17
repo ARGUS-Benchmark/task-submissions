@@ -1,6 +1,7 @@
 name: submission
 
 # Runs when a task submission issue is opened, edited or reopened (and by hand: Actions > submission > Run workflow, with the issue number).
+# A submission issue has the `submission` label, or the form's headings in its body (opened without the form, e.g. by `gh issue create`, so no label); `reset` adds the label.
 # Everything here is base-branch code. Nothing runs submitted code except the `verify` job, which has no token, no repository files,
 # never sees labels.json, and whose output is read as untrusted data.
 # Labels on the issue: `reset` removes `checks passed`, `checks failed`, `needs judge run` and `non-permissive license` as the first thing of every run, so a stale label never
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   reset:
-    if: github.event_name == 'workflow_dispatch' || (contains(github.event.issue.labels.*.name, 'submission') && github.event.issue.state == 'open')
+    if: github.event_name == 'workflow_dispatch' || (github.event.issue.state == 'open' && (contains(github.event.issue.labels.*.name, 'submission') || (contains(github.event.issue.body, '### Task name') && contains(github.event.issue.body, '### Rollouts on Hugging Face'))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -52,9 +53,23 @@ jobs:
             fi
           done
 
+      - name: Mark the issue as a submission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          N: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$N" =~ ^[0-9]+$ ]]; then
+            echo "The issue number must be digits" >&2
+            exit 1
+          fi
+          # Issues opened without the form have no label; adding one that is already there changes nothing.
+          gh issue edit "$N" --repo "$REPO" --add-label submission
+
   check:
     needs: reset
-    if: github.event_name == 'workflow_dispatch' || (contains(github.event.issue.labels.*.name, 'submission') && github.event.issue.state == 'open')
+    if: github.event_name == 'workflow_dispatch' || (github.event.issue.state == 'open' && (contains(github.event.issue.labels.*.name, 'submission') || (contains(github.event.issue.body, '### Task name') && contains(github.event.issue.body, '### Rollouts on Hugging Face'))))
     runs-on: ubuntu-latest
     timeout-minutes: 300
     permissions:
